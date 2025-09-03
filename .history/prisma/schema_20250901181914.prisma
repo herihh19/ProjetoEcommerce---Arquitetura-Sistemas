@@ -1,0 +1,16 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("https://web.postman.co/workspace/My-Workspace~67521f22-87d9-4be4-8405-bbcab24b3195/collection/35326438-d0c26e69-470b-4c55-a32f-ff2d76f6b7b0?action=share&source=copy-link&creator=35326438")
+}
+

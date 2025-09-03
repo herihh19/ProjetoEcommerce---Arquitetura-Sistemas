@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env(jYWxob3N0OjUxMjE0L3RlbXBsYXRlMT9zc2xtb2RlPWRpc2FibGUmY29ubmVjdGlvbl9saW1pdD0xJmNvbm5lY3RfdGltZW91dD0wJm1heF9pZGxlX2Nvbm5lY3Rpb25fbGlmZXRpbWU9MCZwb29sX3RpbWVvdXQ9MCZzaW5nbGVfdXNlX2Nvbm5lY3Rpb25zPXRydWUmc29ja2V0X3RpbWVvdXQ9MCIsIm5hbWUiOiJkZWZhdWx0Iiwic2hhZG93RGF0YWJhc2VVcmwiOiJwb3N0Z3JlczovL3Bvc3RncmVzOnBvc3RncmVzQGxvY2FsaG9zdDo1MTIxNS90ZW1wbGF0ZTE_c3NsbW9kZT1kaXNhYmxlJmNvbm5lY3Rpb25fbGltaXQ9MSZjb25uZWN0X3RpbWVvdXQ9MCZtYXhfaWRsZV9jb25uZWN0aW9uX2xpZmV0aW1lPTAmcG9vbF90aW1lb3V0PTAmc2luZ2xlX3VzZV9jb25uZWN0aW9ucz10cnVlJnNvY2tldF90aW1lb3V0PTAifQ)
+}
+
+model Orders {
+  id          Int             @id @default(autoincrement())
+  date        DateTime
+  total_value Float
+
+  items Order_Product[]
+}
+
+model Products {
+  id     Int             @id @default(autoincrement())
+  name   String
+  price  Float
+  stock  Int
+
+  items Order_Product[]
+}
+
+model Order_Product {
+  id          Int      @id @default(autoincrement())
+  id_product  Int
+  id_order    Int
+  quant       Int
+  unit_value  Float
+  total_value Float
+
+  product Products @relation(fields: [id_product], references: [id])
+  order   Orders   @relation(fields: [id_order], references: [id])
+}

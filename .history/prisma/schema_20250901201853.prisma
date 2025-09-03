@@ -1,0 +1,40 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "      POSTGRES_USER: postgres
+"
+  url      = env("DATABASE_URL")
+}
+
+model Order {
+  id          Int             @id @default(autoincrement())
+  date        DateTime        @default(now())
+  total_value Float
+
+  items       OrderProduct[]
+}
+
+model Product {
+  id     Int             @id @default(autoincrement())
+  name   String
+  price  Float
+  stock  Int
+
+  items  OrderProduct[]
+}
+
+model OrderProduct {
+  id          Int      @id @default(autoincrement())
+  id_product  Int
+  id_order    Int
+  quant       Int
+  unit_value  Float
+  total_value Float
+
+  product Product @relation(fields: [id_product], references: [id])
+  order   Order   @relation(fields: [id_order], references: [id])
+}

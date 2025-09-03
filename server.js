@@ -197,3 +197,59 @@ app.listen(PORT, () => {
 console.log(`API rodando em http://localhost:${PORT}`);
 });
 
+
+// DELETE /produtos/:id - remove um produto específico
+app.delete('/produtos/:id', (req, res) => {
+  const id = parseId(req.params.id);
+  if (!id) return res.status(400).json({ erro: 'ID inválido.' });
+
+  const index = produtos.findIndex(p => p.id === id);
+  if (index === -1) {
+    return res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
+
+  const removido = produtos.splice(index, 1)[0]; // remove e pega o produto deletado
+  res.json({ mensagem: 'Produto deletado com sucesso.', produto: removido });
+});
+
+
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+
+async function main() {
+  const product = await prisma.products.create({
+    data: {
+      name: "Teclado Mecânico",
+      price: 250,
+      stock: 10,
+    },
+  });
+
+  console.log("Produto criado:", product);
+
+  const order = await prisma.orders.create({
+    data: {
+      date: new Date(),
+      total_value: 250,
+      items: {
+        create: [
+          {
+            quant: 1,
+            unit_value: 250,
+            total_value: 250,
+            product: { connect: { id: product.id } },
+          },
+        ],
+      },
+    },
+    include: { items: true },
+  });
+
+  console.log("Pedido criado:", order);
+}
+
+main()
+  .catch((e) => console.error(e))
+  .finally(async () => {
+    await prisma.$disconnect();
+  });
