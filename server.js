@@ -1,255 +1,220 @@
 const express = require('express');
+const { PrismaClient, OrderStatus } = require('@prisma/client');
+
 const app = express();
 app.use(express.json());
-// ================================
-// "Banco de dados" em memória
-// ================================
-let produtos = [
-{ id: 1, nome: 'Teclado Mecânico', preco: 250.00, estoque: 10 },
-{ id: 2, nome: 'Mouse Gamer', preco: 150.00, estoque: 15 },
-{ id: 3, nome: 'Monitor 24"', preco: 900.00, estoque: 5 }
-];
-let pedidos = [];
-let proximoProdutoId = produtos.length + 1;
-let proximoPedidoId = 1;
 
-// ================================
-// Helpers de validação/utilidade
-// ================================
-const isNonEmptyString = (v) => typeof v === 'string' && v.trim().length > 0;
-const isValidPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-const isValidStock = (v) => Number.isInteger(v) && v >= 0;
-function parseId(param) {
-const id = Number(param);
-if (!Number.isInteger(id) || id <= 0) return null;
-return id;
+const prisma = new PrismaClient();
 
-}
-function findProdutoById(id) {
-return produtos.find(p => p.id === id);
-}
-// ================================
+
 // Rotas de Produtos
-// ================================
 // GET /produtos - lista todos
-app.get('/produtos', (req, res) => {res.json(produtos);
+app.get('/produtos', async (req, res) => {
+  const produtos = await prisma.product.findMany();
+  res.json(produtos);
 });
+
 // GET /produtos/:id - busca por id
-app.get('/produtos/:id', (req, res) => {
-const id = parseId(req.params.id);
-if (!id) return res.status(400).json({ erro: 'ID inválido.' });
-const produto = findProdutoById(id);
-if (!produto) return res.status(404).json({ erro: 'Produto não encontrado.' });
-res.json(produto);
+app.get('/produtos/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) return res.status(400).json({ erro: 'ID inválido.' });
+
+  const produto = await prisma.product.findUnique({ where: { id } });
+  if (!produto) return res.status(404).json({ erro: 'Produto não encontrado.' });
+
+  res.json(produto);
 });
 
 // POST /produtos - cria produto
-// body: { nome, preco, estoque }
-app.post('/produtos', (req, res) => {
-const { nome, preco, estoque } = req.body;
-if (!isNonEmptyString(nome)) {
-return res.status(400).json({ erro: 'Campo "nome" é obrigatório e deve ser string não vazia.' });
-}
-
-if (!isValidPrice(preco)) {
-return res.status(400).json({ erro: 'Campo "preco" é obrigatório e deve ser número >= 0.'
-});
-}
-if (!isValidStock(estoque)) {
-return res.status(400).json({ erro: 'Campo "estoque" é obrigatório e deve ser inteiro >= 0.'
-});
-}
-const novo = { id: proximoProdutoId++, nome: nome.trim(), preco, estoque };
-produtos.push(novo);
-res.status(201).json(novo);
+app.post('/produtos', async (req, res) => {
+  const { name, price, stock } = req.body;
+  try {
+    const novo = await prisma.product.create({
+      data: { name, price, stock },
+    });
+    res.status(201).json(novo);
+  } catch (err) {
+    res.status(400).json({ erro: 'Erro ao criar produto.', detalhe: err.message });
+  }
 });
 
+// PUT /produtos/:id - atualiza produto (NÃO PODE estoque aqui)
+app.put('/produtos/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { name, price } = req.body;
 
-// PUT /produtos/:id - atualiza produto (parcial)
-// body pode conter qualquer combinação de { nome, preco, estoque }
-app.put('/produtos/:id', (req, res) => {
-const id = parseId(req.params.id);
-if (!id) return res.status(400).json({ erro: 'ID inválido.' });
-const produto = findProdutoById(id);
-if (!produto) return res.status(404).json({ erro: 'Produto não encontrado.' });
-const { nome, preco, estoque } = req.body;
-if (nome !== undefined) {
-if (!isNonEmptyString(nome)) {return res.status(400).json({ erro: 'Campo "nome" deve ser string não vazia, se fornecido.' });
-}
-produto.nome = nome.trim();
-}
-if (preco !== undefined) {
-if (!isValidPrice(preco)) {
-return res.status(400).json({ erro: 'Campo "preco" deve ser número >= 0, se fornecido.'
+  try {
+    const atualizado = await prisma.product.update({
+      where: { id },
+      data: { name, price },
+    });
+    res.json(atualizado);
+  } catch {
+    res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
 });
 
-}
-produto.preco = preco;
-}
+// PATCH /produtos/:id/estoque - atualiza estoque
+app.patch('/produtos/:id/estoque', async (req, res) => {
+  const id = Number(req.params.id);
+  const { stock } = req.body;
 
-
-if (estoque !== undefined) {
-if (!isValidStock(estoque)) {
-return res.status(400).json({ erro: 'Campo "estoque" deve ser inteiro >= 0, se fornecido.'
-});
-}
-produto.estoque = estoque;
-}
-res.json(produto);
-});
-// ================================
-// Rotas de Pedidos
-// ================================
-
-// GET /pedidos - lista todos
-app.get('/pedidos', (req, res) => {
-res.json(pedidos);
-});
-// POST /pedidos - cria um pedido
-// body esperado:
-// {
-
-// "cliente": "Fulano" (opcional),
-// "itens": [
-// { "produtoId": 1, "quantidade": 2 },
-// { "produtoId": 3, "quantidade": 1 }
-// ]
-// }
-app.post('/pedidos', (req, res) => {
-const { cliente, itens } = req.body;
-if (!Array.isArray(itens) || itens.length === 0) {
-return res.status(400).json({ erro: 'O campo "itens" é obrigatório e deve ser uma lista não vazia.' });
-}
-
-// Validação básica dos itens e agregação (evita duplicidade do mesmo produto)
-const solicitados = new Map(); // produtoId -> quantidadeTotal
-for (const item of itens) {
-const { produtoId, quantidade } = item || {};
-if (!Number.isInteger(produtoId) || produtoId <= 0) {
-
-    return res.status(400).json({ erro: 'Cada item deve ter "produtoId" inteiro > 0.' });
-}
-if (!Number.isInteger(quantidade) || quantidade <= 0) {
-return res.status(400).json({ erro: 'Cada item deve ter "quantidade" inteira > 0.' });
-}
-const atual = solicitados.get(produtoId) || 0;
-solicitados.set(produtoId, atual + quantidade);
-}
-// Verificar existência e estoque suficiente de todos os produtos ANTES de criar o pedido
-const problemas = [];
-const produtosNoPedido = [];
-
-for (const [produtoId, quantidade] of solicitados.entries()) {
-const produto = findProdutoById(produtoId);
-if (!produto) {
-problemas.push({ produtoId, motivo: 'Produto inexistente' });
-continue;
-}
-if (produto.estoque < quantidade) {
-problemas.push({
-produtoId,
-motivo: 'Estoque insuficiente',
-disponivel: produto.estoque,
-
-solicitado: quantidade
-});
-continue;
-}
-produtosNoPedido.push({ produto, quantidade });
-}
-if (problemas.length > 0) {
-return res.status(400).json({
-erro: 'Não foi possível criar o pedido.',
-detalhes: problemas
-});
-}
-
-// Tudo ok -> decrementar estoque e montar pedido
-let total = 0;
-const itensDetalhados = [];
-for (const { produto, quantidade } of produtosNoPedido) {
-produto.estoque -= quantidade; // decrementa
-const subtotal = produto.preco * quantidade;
-total += subtotal;
-itensDetalhados.push({
-produtoId: produto.id,
-nome: produto.nome,
-precoUnitario: produto.preco,
-quantidade,
-subtotal
-});
-}
-const pedido = {
-id: proximoPedidoId++,
-cliente: isNonEmptyString(cliente) ? cliente.trim() : null,
-itens: itensDetalhados,
-total,
-criadoEm: new Date().toISOString()
-};
-pedidos.push(pedido);
-res.status(201).json(pedido);
-});
-// ================================
-// Inicialização do servidor
-// ================================
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
-console.log(`API rodando em http://localhost:${PORT}`);
-});
-
-
-// DELETE /produtos/:id - remove um produto específico
-app.delete('/produtos/:id', (req, res) => {
-  const id = parseId(req.params.id);
-  if (!id) return res.status(400).json({ erro: 'ID inválido.' });
-
-  const index = produtos.findIndex(p => p.id === id);
-  if (index === -1) {
-    return res.status(404).json({ erro: 'Produto não encontrado.' });
+  if (!Number.isInteger(stock) || stock < 0) {
+    return res.status(400).json({ erro: 'Estoque deve ser inteiro >= 0.' });
   }
 
-  const removido = produtos.splice(index, 1)[0]; // remove e pega o produto deletado
-  res.json({ mensagem: 'Produto deletado com sucesso.', produto: removido });
+  try {
+    const atualizado = await prisma.product.update({
+      where: { id },
+      data: { stock },
+    });
+    res.json(atualizado);
+  } catch {
+    res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
+});
+
+// DELETE /produtos/:id
+app.delete('/produtos/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const removido = await prisma.product.delete({ where: { id } });
+    res.json({ mensagem: 'Produto deletado com sucesso.', produto: removido });
+  } catch {
+    res.status(404).json({ erro: 'Produto não encontrado.' });
+  }
 });
 
 
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+// Rotas de Clientes
+// POST /clientes - cria cliente
+app.post('/clientes', async (req, res) => {
+  const { name, email } = req.body;
+  try {
+    const cliente = await prisma.client.create({ data: { name, email } });
+    res.status(201).json(cliente);
+  } catch (err) {
+    res.status(400).json({ erro: 'Erro ao criar cliente.', detalhe: err.message });
+  }
+});
 
-async function main() {
-  const product = await prisma.products.create({
-    data: {
-      name: "Teclado Mecânico",
-      price: 250,
-      stock: 10,
-    },
+// GET /clientes/:id/pedidos - buscar pedidos de um cliente
+app.get('/clientes/:id/pedidos', async (req, res) => {
+  const id = Number(req.params.id);
+  const pedidos = await prisma.order.findMany({
+    where: { id_client: id },
+    include: { items: true, payments: true },
   });
+  res.json(pedidos);
+});
 
-  console.log("Produto criado:", product);
+// Rotas de Pedidos
+// GET /pedidos
+app.get('/pedidos', async (req, res) => {
+  const pedidos = await prisma.order.findMany({ include: { items: true } });
+  res.json(pedidos);
+});
 
-  const order = await prisma.orders.create({
-    data: {
-      date: new Date(),
-      total_value: 250,
-      items: {
-        create: [
-          {
-            quant: 1,
-            unit_value: 250,
-            total_value: 250,
-            product: { connect: { id: product.id } },
-          },
-        ],
+// POST /pedidos - cria pedido para um cliente
+app.post('/pedidos', async (req, res) => {
+  const { id_client, itens } = req.body;
+
+  if (!id_client || !Array.isArray(itens) || itens.length === 0) {
+    return res.status(400).json({ erro: 'Cliente e itens são obrigatórios.' });
+  }
+
+  try {
+    // valida cliente
+    const cliente = await prisma.client.findUnique({ where: { id: id_client } });
+    if (!cliente) return res.status(404).json({ erro: 'Cliente não encontrado.' });
+
+    // valida produtos
+    let total = 0;
+    const orderItems = [];
+    for (const { produtoId, quantidade } of itens) {
+      const produto = await prisma.product.findUnique({ where: { id: produtoId } });
+      if (!produto) return res.status(404).json({ erro: `Produto ${produtoId} não encontrado.` });
+      if (produto.stock < quantidade) {
+        return res.status(400).json({ erro: `Estoque insuficiente para produto ${produtoId}.` });
+      }
+
+      // atualiza estoque
+      await prisma.product.update({
+        where: { id: produtoId },
+        data: { stock: produto.stock - quantidade },
+      });
+
+      const subtotal = produto.price * quantidade;
+      total += subtotal;
+      orderItems.push({
+        quant: quantidade,
+        unit_value: produto.price,
+        total_value: subtotal,
+        id_product: produtoId,
+      });
+    }
+
+    // cria pedido
+    const pedido = await prisma.order.create({
+      data: {
+        id_client,
+        total_value: total,
+        status: OrderStatus.AGUARDANDO_PAGAMENTO,
+        items: { create: orderItems },
       },
-    },
-    include: { items: true },
-  });
+      include: { items: true },
+    });
 
-  console.log("Pedido criado:", order);
-}
+    res.status(201).json(pedido);
+  } catch (err) {
+    res.status(500).json({ erro: 'Erro ao criar pedido.', detalhe: err.message });
+  }
+});
 
-main()
-  .catch((e) => console.error(e))
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+// POST /pedidos/:id/pagamento - confirma pagamento
+app.post('/pedidos/:id/pagamento', async (req, res) => {
+  const id = Number(req.params.id);
+  const { pagamentos } = req.body; // [{ method, amount, success }]
+
+  try {
+    const pedido = await prisma.order.findUnique({ where: { id }, include: { payments: true } });
+    if (!pedido) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+
+    // salva pagamentos
+    await prisma.payment.createMany({
+      data: pagamentos.map(p => ({
+        id_order: id,
+        method: p.method,
+        amount: p.amount,
+        success: p.success,
+      })),
+    });
+
+    // se todos success = true -> PAGO, senão CANCELADO
+    const falhou = pagamentos.some(p => !p.success);
+    const novoStatus = falhou ? OrderStatus.CANCELADO : OrderStatus.PAGO;
+
+    const atualizado = await prisma.order.update({
+      where: { id },
+      data: { status: novoStatus },
+    });
+
+    res.json(atualizado);
+  } catch (err) {
+    res.status(500).json({ erro: 'Erro ao processar pagamento.', detalhe: err.message });
+  }
+});
+
+// GET /pedidos/:id/pagamentos - listar métodos de pagamento de um pedido
+app.get('/pedidos/:id/pagamentos', async (req, res) => {
+  const id = Number(req.params.id);
+  const pagamentos = await prisma.payment.findMany({ where: { id_order: id } });
+  res.json(pagamentos);
+});
+
+
+// Inicialização do servidor
+const PORT = process.env.PORT || 3001;
+app.listen(PORT, () => {
+  console.log(`API rodando em http://localhost:${PORT}`);
+});

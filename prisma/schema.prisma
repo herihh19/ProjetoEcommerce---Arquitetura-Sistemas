@@ -1,5 +1,3 @@
-// prisma/schema.prisma
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -9,30 +7,55 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Order {
-  id          Int             @id @default(autoincrement())
-  date        DateTime        @default(now())
-  total_value Float
-
-  items       OrderProduct[]
+model Client {
+  id     Int     @id @default(autoincrement())
+  name   String
+  email  String  @unique
+  orders Order[]
 }
 
 model Product {
-  id     Int             @id @default(autoincrement())
+  id     Int     @id @default(autoincrement())
   name   String
   price  Float
   stock  Int
-
   items  OrderProduct[]
 }
+
+model Order {
+  id          Int          @id @default(autoincrement())
+  date        DateTime     @default(now())
+  total_value Float
+  status      OrderStatus  @default(AGUARDANDO_PAGAMENTO)
+  client      Client       @relation(fields: [id_client], references: [id])
+  id_client   Int
+  items       OrderProduct[]
+  payments    Payment[]
+}
+
 model OrderProduct {
-  id          Int      @id @default(autoincrement())
-  id_product  Int
-  id_order    Int
+  id          Int     @id @default(autoincrement())
   quant       Int
   unit_value  Float
   total_value Float
+  product     Product @relation(fields: [id_product], references: [id])
+  order       Order   @relation(fields: [id_order], references: [id])
+  id_product  Int
+  id_order    Int
+}
 
-  product Product @relation(fields: [id_product], references: [id])
-  order   Order   @relation(fields: [id_order], references: [id])
+model Payment {
+  id       Int     @id @default(autoincrement())
+  method   String
+  amount   Float
+  success  Boolean @default(false)
+  order    Order   @relation(fields: [id_order], references: [id])
+  id_order Int
+}
+
+enum OrderStatus {
+  AGUARDANDO_PAGAMENTO
+  FALHA_PAGAMENTO
+  PAGO
+  CANCELADO
 }
