@@ -1,0 +1,17 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Payment {
+  id       Int     @id @default(autoincrement())
+  method   String
+  amount   Float
+  success  Boolean @default(false)
+  order_id Int
+  // Não faz relação direta com Order (fica no order-service)
+}

@@ -1,0 +1,28 @@
+const express = require('express');
+const mongoose = require('mongoose');
+const Order = require('./models/Order');
+
+const app = express();
+app.use(express.json());
+
+mongoose.connect(process.env.MONGO_URI || "mongodb://mongo-orders:27017/orders");
+
+// GET /orders
+app.get('/orders', async (req, res) => {
+  const pedidos = await Order.find();
+  res.json(pedidos);
+});
+
+// POST /orders
+app.post('/orders', async (req, res) => {
+  const { clientId, items } = req.body;
+  if (!clientId || !items) return res.status(400).json({ error: "Cliente e itens obrigatórios" });
+
+  const total = items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
+  const pedido = await Order.create({ clientId, items, total });
+
+  res.status(201).json(pedido);
+});
+
+const PORT = process.env.PORT || 3002;
+app.listen(PORT, () => console.log(`Order service rodando na porta ${PORT}`));
