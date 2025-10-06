@@ -1,77 +1,118 @@
-const express = require('express');
-const mongoose = require('mongoose');
-const Order = require('./models/Order');
+// services/order-service/server.js - VERSÃO CORRETA COM PRISMA
+
+const express = require("express");
+const { PrismaClient } = require("@prisma/client");
 
 const app = express();
+const prisma = new PrismaClient();
+
 app.use(express.json());
 
-// Conexão MongoDB
-mongoose.connect(process.env.MONGO_URI || "mongodb://mongo-orders:27017/orders")
-  .then(() => console.log("MongoDB conectado com sucesso"))
-  .catch(err => console.error("Erro ao conectar MongoDB:", err));
-
-// GET /orders → listar pedidos
-app.get('/orders', async (req, res) => {
-  const pedidos = await Order.find();
-  res.json(pedidos);
-});
-
-// POST /orders → criar pedido
-app.post('/orders', async (req, res) => {
-  const { clientId, items } = req.body;
-  if (!clientId || !items || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: "Cliente e itens obrigatórios" });
-  }
-
-  const total = items.reduce((sum, it) => sum + (it.price * it.quantity), 0);
-
+// POST /orders - Criar um novo pedido
+app.post("/orders", async (req, res) => {
   try {
-    const pedido = await Order.create({ clientId, items, total });
-    res.status(201).json(pedido);
-  } catch (err) {
-    res.status(500).json({ error: "Erro ao criar pedido", detalhe: err.message });
+    const { id_user, total_value, items } = req.body;
+
+    if (!id_user || !total_value || !items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: "Dados inválidos para criar o pedido." });
+    }
+
+    const newOrder = await prisma.order.create({
+      data: {
+        id_user,
+        total_value,
+        status: "AGUARDANDO_PAGAMENTO",
+        items: {
+          create: items.map(item => ({
+            product_id: item.product_id,
+            quant: item.quant,
+            unit_value: item.unit_value,
+            total_value: item.total_value
+          })),
+        },
+      },
+      include: {
+        items: true,
+      },
+    });
+
+    res.status(201).json(newOrder);
+  } catch (error) {
+    console.error("Erro ao criar pedido:", error);
+    res.status(500).json({ error: "Não foi possível criar o pedido." });
   }
 });
 
+// GET /orders?client_id=... - Buscar pedidos de um cliente OU listar todos
+app.get('/orders', async (req, res) => {
+    try {
+        const { client_id } = req.query;
+        
+        const findOptions = {
+            include: {
+                items: true,
+                payments: true
+            }
+        };
 
+        if (client_id) {
+            findOptions.where = { id_user: client_id };
+        }
+
+        const orders = await prisma.order.findMany(findOptions);
+        res.json(orders);
+    } catch (error) {
+        console.error("Erro ao buscar pedidos:", error);
+        res.status(500).json({ error: "Não foi possível buscar os pedidos." });
+    }
+});
+
+// GET /orders/:id - Buscar um pedido específico
 app.get('/orders/:id', async (req, res) => {
-  try {
-    const pedido = await Order.findById(req.params.id);
-    if (!pedido) return res.status(404).json({ error: "Pedido não encontrado" });
-    res.json(pedido);
-  } catch (err) {
-    res.status(500).json({ error: "Erro ao buscar pedido", detalhe: err.message });
-  }
+    try {
+        const { id } = req.params;
+        const order = await prisma.order.findUnique({
+            where: { id },
+            include: {
+                items: true,
+                payments: true
+            }
+        });
+
+        if (!order) {
+            return res.status(404).json({ error: 'Pedido não encontrado.' });
+        }
+        res.json(order);
+    } catch (error) {
+        console.error("Erro ao buscar pedido:", error);
+        res.status(500).json({ error: "Não foi possível buscar o pedido." });
+    }
 });
 
-app.get('/orders', async (req, res) => {
-  try {
-    const filtro = {};
-    if (req.query.clientId) filtro.clientId = req.query.clientId;
-    const pedidos = await Order.find(filtro);
-    res.json(pedidos);
-  } catch (err) {
-    res.status(500).json({ error: "Erro ao listar pedidos", detalhe: err.message });
-  }
-});
-
+// PATCH /orders/:id/status - Atualizar status do pedido
 app.patch('/orders/:id/status', async (req, res) => {
-  const { status } = req.body;
-  if (!["AGUARDANDO_PAGAMENTO", "PAGO", "CANCELADO"].includes(status)) {
-    return res.status(400).json({ error: "Status inválido" });
-  }
-  try {
-    const pedido = await Order.findByIdAndUpdate(
-      req.params.id,
-      { status },
-      { new: true }
-    );
-    if (!pedido) return res.status(404).json({ error: "Pedido não encontrado" });
-    res.json(pedido);
-  } catch (err) {
-    res.status(500).json({ error: "Erro ao atualizar status", detalhe: err.message });
-  }
+    const { id } = req.params;
+    const { status } = req.body;
+    
+    // Adicione aqui os status válidos do seu ENUM do Prisma
+    const validStatus = ["AGUARDANDO_PAGAMENTO", "FALHA_PAGAMENTO", "PAGO", "CANCELADO"];
+    
+    if (!status || !validStatus.includes(status)) {
+        return res.status(400).json({ error: 'Status inválido fornecido.' });
+    }
+
+    try {
+        const updatedOrder = await prisma.order.update({
+            where: { id },
+            data: { status }
+        });
+        res.json(updatedOrder);
+    } catch (error) {
+        console.error("Erro ao atualizar status do pedido:", error);
+        res.status(500).json({ error: "Não foi possível atualizar o status." });
+    }
 });
 
-const PORT = process.env.PORT || 3002;
+
+const PORT = process.env.PORT || 3000; // A porta interna do container
 app.listen(PORT, () => console.log(`Order service rodando na porta ${PORT}`));

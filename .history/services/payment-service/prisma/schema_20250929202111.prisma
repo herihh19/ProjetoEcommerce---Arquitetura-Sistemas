@@ -1,0 +1,89 @@
+```prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== MODELS ====================
+// Cliente: criar e buscar
+model Client {
+  id      Int     @id @default(autoincrement())
+  name    String
+  email   String  @unique
+  orders  Order[]
+}
+
+//
+// Produto: CRUD completo + atualização de estoque
+//
+model Product {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+  price       Float
+  stock       Int     @default(0)
+  items       OrderProduct[]
+}
+
+//
+// Pedido: deve vincular cliente + status
+//
+model Order {
+  id          Int           @id @default(autoincrement())
+  date        DateTime      @default(now())
+  total_value Float
+  status      OrderStatus   @default(AGUARDANDO_PAGAMENTO)
+  id_client   Int
+  client      Client        @relation(fields: [id_client], references: [id])
+  items       OrderProduct[]
+  payments    Payment[]
+}
+
+
+// Item do pedido: relação N:N entre Order e Product
+
+model OrderProduct {
+  id          Int     @id @default(autoincrement())
+  quant       Int
+  unit_value  Float
+  total_value Float
+  product_id  Int
+  order_id    Int
+  product     Product @relation(fields: [product_id], references: [id])
+  order       Order   @relation(fields: [order_id], references: [id])
+}
+
+
+// Pagamento: confirmar/cancelar + buscar métodos + múltiplos por pedido
+
+model Payment {
+  id          Int           @id @default(autoincrement())
+  method      String
+  amount      Float
+  status      PaymentStatus @default(PENDENTE)
+  processedAt DateTime?
+  order_id    Int
+  order       Order         @relation(fields: [order_id], references: [id])
+}
+
+
+// ==================== ENUMS ====================
+
+enum OrderStatus {
+  AGUARDANDO_PAGAMENTO
+  FALHA_PAGAMENTO
+  PAGO
+  CANCELADO
+}
+
+enum PaymentStatus {
+  PENDENTE
+  SUCESSO
+  FALHA
+  CANCELADO
+}
+```

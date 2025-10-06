@@ -1,0 +1,62 @@
+```prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+//
+// ==================== MODELS ====================
+//
+
+// Pedido
+model Order {
+  id          String         @id @default(auto()) @map("_id") @db.ObjectId
+  date        DateTime       @default(now())
+  total_value Float
+  status      OrderStatus    @default(AGUARDANDO_PAGAMENTO)
+  id_user   String         // referência ao Client (User Service)
+  items       OrderProduct[]
+  payments    Payment[]
+}
+
+// Itens do pedido (subdocumento)
+model OrderProduct {
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  quant       Int
+  unit_value  Float
+  total_value Float
+  product_id  String  // referência ao Product (Product Service)
+  order_id    String  // referência ao Order
+}
+
+// Pagamento (subdocumento)
+model Payment {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  method      String
+  amount      Float
+  status      PaymentStatus @default(PENDENTE)
+  processedAt DateTime?
+  order_id    String        // referência ao Order
+}
+
+//
+// ==================== ENUMS ====================
+//
+enum OrderStatus {
+  AGUARDANDO_PAGAMENTO
+  FALHA_PAGAMENTO
+  PAGO
+  CANCELADO
+}
+
+enum PaymentStatus {
+  PENDENTE
+  SUCESSO
+  FALHA
+  CANCELADO
+}
+```

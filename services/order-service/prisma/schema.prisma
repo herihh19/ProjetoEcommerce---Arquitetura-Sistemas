@@ -1,44 +1,60 @@
+// services/order-service/prisma/schema.prisma
+
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mongodb"
   url      = env("DATABASE_URL")
 }
 
 model Order {
-  id          Int      @id @default(autoincrement())
-  date        DateTime @default(now())
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  date        DateTime     @default(now())
   total_value Float
-  status      OrderStatus @default(AGUARDANDO_PAGAMENTO)
-  id_client   Int          // apenas referência ao Client
-  items       OrderProduct[]
-  payments    Payment[]    // referência ao Payment no mesmo banco
+  status      OrderStatus  @default(AGUARDANDO_PAGAMENTO)
+  id_user     String // Correto: Referência solta para o User Service
+
+  items       OrderProduct[] // Relação 1-N com OrderProduct
+  payments    Payment[]      // Relação 1-N com Payment
 }
 
 model OrderProduct {
-  id          Int     @id @default(autoincrement())
+  id          String  @id @default(auto()) @map("_id") @db.ObjectId
   quant       Int
   unit_value  Float
   total_value Float
-  product_id  Int      // apenas referência ao Product
-  order_id    Int
-  order       Order    @relation(fields: [order_id], references: [id])
+  product_id  String  // Correto: Referência solta para o Product Service
+
+  // --- CORREÇÃO APLICADA AQUI ---
+  orderId     String  @db.ObjectId
+  order       Order   @relation(fields: [orderId], references: [id])
 }
 
 model Payment {
-  id       Int     @id @default(autoincrement())
-  method   String
-  amount   Float
-  success  Boolean @default(false)
-  order_id Int
-  order    Order   @relation(fields: [order_id], references: [id])
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  method      String
+  amount      Float
+  status      PaymentStatus @default(PENDENTE)
+  processedAt DateTime?
+
+  // --- CORREÇÃO APLICADA AQUI ---
+  orderId     String        @db.ObjectId
+  order       Order         @relation(fields: [orderId], references: [id])
 }
 
 enum OrderStatus {
   AGUARDANDO_PAGAMENTO
   FALHA_PAGAMENTO
   PAGO
+  CANCELADO
+}
+
+enum PaymentStatus {
+  PENDENTE
+  SUCESSO
+  FALHA
   CANCELADO
 }
