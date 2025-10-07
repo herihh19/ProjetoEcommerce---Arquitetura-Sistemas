@@ -1,4 +1,4 @@
-// services/payment-service/server.js - VERSÃO FINAL CONECTADA
+
 
 const express = require("express");
 const { PrismaClient } = require("@prisma/client");
@@ -9,7 +9,6 @@ const prisma = new PrismaClient();
 
 app.use(express.json());
 
-// ... (as rotas POST /payments e GET /payments continuam iguais)
 app.post("/payments", async (req, res) => {
     try {
       const { amount, method, order_id, user_id } = req.body;
@@ -41,11 +40,11 @@ app.get("/payments", async (req, res) => {
 });
 
 
-// PATCH /payments/:id/process - Processar e NOTIFICAR O SERVIÇO DE PEDIDOS
+
 app.patch("/payments/:id/process", async (req, res) => {
     try {
         const { id } = req.params;
-        const { status } = req.body; // "SUCESSO" ou "FALHA"
+        const { status } = req.body; 
 
         const validStatus = ["SUCESSO", "FALHA"];
         if (!status || !validStatus.includes(status)) {
@@ -59,13 +58,12 @@ app.patch("/payments/:id/process", async (req, res) => {
                 processedAt: new Date()
             },
         });
-
-        // --- INÍCIO DA COMUNICAÇÃO ENTRE MICROSSERVIÇOS ---
         
-        // 1. Determinar o novo status do pedido
+        
+        
         const newOrderStatus = status === 'SUCESSO' ? 'PAGO' : 'FALHA_PAGAMENTO';
 
-        // 2. Chamar a API do order-service para atualizar o status do pedido
+        
         const ordersApiUrl = process.env.ORDERS_API_URL || 'http://orders-service:3000';
         
         await axios.patch(`${ordersApiUrl}/orders/${updatedPayment.order_id}/status`, {
@@ -74,11 +72,11 @@ app.patch("/payments/:id/process", async (req, res) => {
 
         console.log(`Pedido ${updatedPayment.order_id} atualizado para ${newOrderStatus}`);
 
-        // --- FIM DA COMUNICAÇÃO ---
+        
 
         res.json(updatedPayment);
     } catch (error) {
-        // Log detalhado do erro
+        
         if (error.response) {
             console.error("Erro ao chamar o serviço de pedidos:", error.response.data);
         } else {

@@ -1,7 +1,7 @@
 version: "3.9"
 
 services:
-  # ---------------- USERS ----------------
+  #USERS
   users-db:
     image: postgres:16
     container_name: users-db
@@ -16,16 +16,15 @@ services:
       - users-data:/var/lib/postgresql/data
 
   users-service:
-    build: ./services/user-service
-    container_name: users-service
-    depends_on:
-      - users-db
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@users-db:5432/users
-    ports:
-      - "3001:3000"
+      build: ./services/user-service
+      container_name: users-service
+      # A linha 'depends_on' foi removida, pois não depende mais do container users-db
+      environment:
+        DATABASE_URL: "postgresql://postgres:0503@host.docker.internal:5432/users" # <-- CORRIGIDO
+      ports:
+        - "3001:3000"
 
-  # ---------------- PRODUCTS ----------------
+  #PRODUCTS
   products-db:
     image: postgres:16
     container_name: products-db
@@ -49,7 +48,7 @@ services:
     ports:
       - "3002:3000"
 
-  # ---------------- ORDERS ----------------
+  #ORDERS 
   orders-db:
     image: mongo:6
     container_name: orders-db
@@ -71,7 +70,7 @@ services:
     ports:
       - "3003:3000"
 
-  # ---------------- PAYMENTS ----------------
+  #PAYMENTS 
   payments-db:
     image: postgres:16
     container_name: payments-db

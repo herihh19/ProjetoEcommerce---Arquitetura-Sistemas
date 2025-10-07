@@ -6,7 +6,6 @@ const prisma = new PrismaClient();
 
 app.use(express.json());
 
-// POST /products - Criar um novo produto
 app.post("/products", async (req, res) => {
   try {
     const { name, description, price, stock } = req.body;
@@ -20,7 +19,6 @@ app.post("/products", async (req, res) => {
   }
 });
 
-// GET /products - Listar todos os produtos
 app.get("/products", async (req, res) => {
   try {
     const products = await prisma.product.findMany();
@@ -31,7 +29,6 @@ app.get("/products", async (req, res) => {
   }
 });
 
-// GET /products/:id - Buscar um produto específico
 app.get("/products/:id", async (req, res) => {
     try {
       const { id } = req.params;
@@ -50,7 +47,7 @@ app.get("/products/:id", async (req, res) => {
     }
 });
 
-// PATCH /products/:id - Atualizar um produto
+
 app.patch("/products/:id", async (req, res) => {
     try {
       const { id } = req.params;
@@ -68,25 +65,25 @@ app.patch("/products/:id", async (req, res) => {
     }
 });
 
-// DELETE /products/:id - Remover um produto
+
 app.delete("/products/:id", async (req, res) => {
     try {
         const { id } = req.params;
         await prisma.product.delete({
             where: { id: parseInt(id) },
         });
-        res.status(204).send(); // 204 No Content - sucesso, sem corpo de resposta
+        res.status(204).send(); 
     } catch (error) {
         console.error(error);
         res.status(500).json({ error: "Erro ao remover produto" });
     }
 });
 
-// PATCH /products/:id/stock - Adicionar ou remover estoque
+
 app.patch("/products/:id/stock", async (req, res) => {
     try {
         const { id } = req.params;
-        // Espera um corpo como: { "amount": 10 } para adicionar, ou { "amount": -5 } para remover
+        
         const { amount } = req.body;
 
         if (typeof amount !== 'number') {
@@ -97,7 +94,7 @@ app.patch("/products/:id/stock", async (req, res) => {
             where: { id: parseInt(id) },
             data: {
                 stock: {
-                    increment: amount, // 'increment' pode ser usado com números negativos para decrementar
+                    increment: amount, 
                 },
             },
         });

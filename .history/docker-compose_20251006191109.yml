@@ -1,0 +1,105 @@
+version: "3.9"
+
+services:
+  # ---------------- USERS ----------------
+  users-db:
+    image: postgres:16
+    container_name: users-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: users
+    ports:
+      - "5433:5432"
+    volumes:
+      - users-data:/var/lib/postgresql/data
+
+  users-service:
+    build: ./services/user-service
+    container_name: users-service
+    depends_on:
+      - users-db
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@users-db:5432/users
+    ports:
+      - "3001:3000"
+
+  # ---------------- PRODUCTS ----------------
+  products-db:
+    image: postgres:16
+    container_name: products-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: products
+    ports:
+      - "5434:5432"
+    volumes:
+      - products-data:/var/lib/postgresql/data
+
+  products-service:
+    build: ./services/product-service
+    container_name: products-service
+    depends_on:
+      - products-db
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@products-db:5432/products
+    ports:
+      - "3002:3000"
+
+  #ORDERS 
+  orders-db:
+    image: mongo:6
+    container_name: orders-db
+    restart: always
+    ports:
+      - "27018:27017"
+    volumes:
+      - orders-data:/data/db
+    command: ["--replSet", "rs0"] 
+      
+
+  orders-service:
+    build: ./services/order-service
+    container_name: orders-service
+    depends_on:
+      - orders-db
+    environment:
+      DATABASE_URL: mongodb://orders-db:27017/orders
+    ports:
+      - "3003:3000"
+
+  # PAYMENTS ----------------
+  payments-db:
+    image: postgres:16
+    container_name: payments-db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payments
+    ports:
+      - "5435:5432"
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+
+  payments-service:
+    build: ./services/payment-service
+    container_name: payments-service
+    depends_on:
+      - payments-db
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@payments-db:5432/payments
+      # Variáveis para se comunicar com outros serviços
+      ORDERS_API_URL: http://orders-service:3000
+      PRODUCTS_API_URL: http://products-service:3000
+    ports:
+      - "3004:3000"
+
+volumes:
+  users-data:
+  products-data:
+  orders-data:
+  payments-data:

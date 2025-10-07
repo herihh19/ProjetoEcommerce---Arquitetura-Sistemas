@@ -1,4 +1,4 @@
-// services/order-service/server.js - VERSÃO CORRETA COM PRISMA
+
 
 const express = require("express");
 const { PrismaClient } = require("@prisma/client");
@@ -8,7 +8,7 @@ const prisma = new PrismaClient();
 
 app.use(express.json());
 
-// POST /orders - Criar um novo pedido
+
 app.post("/orders", async (req, res) => {
   try {
     const { id_user, total_value, items } = req.body;
@@ -43,7 +43,7 @@ app.post("/orders", async (req, res) => {
   }
 });
 
-// GET /orders?client_id=... - Buscar pedidos de um cliente OU listar todos
+
 app.get('/orders', async (req, res) => {
     try {
         const { client_id } = req.query;
@@ -67,7 +67,7 @@ app.get('/orders', async (req, res) => {
     }
 });
 
-// GET /orders/:id - Buscar um pedido específico
+
 app.get('/orders/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -89,12 +89,12 @@ app.get('/orders/:id', async (req, res) => {
     }
 });
 
-// PATCH /orders/:id/status - Atualizar status do pedido
+
 app.patch('/orders/:id/status', async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
     
-    // Adicione aqui os status válidos do seu ENUM do Prisma
+    
     const validStatus = ["AGUARDANDO_PAGAMENTO", "FALHA_PAGAMENTO", "PAGO", "CANCELADO"];
     
     if (!status || !validStatus.includes(status)) {
@@ -114,5 +114,5 @@ app.patch('/orders/:id/status', async (req, res) => {
 });
 
 
-const PORT = process.env.PORT || 3000; // A porta interna do container
+const PORT = process.env.PORT || 3000; 
 app.listen(PORT, () => console.log(`Order service rodando na porta ${PORT}`));
