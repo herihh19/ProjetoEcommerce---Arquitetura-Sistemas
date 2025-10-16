@@ -12,7 +12,8 @@ const orderSchema = new mongoose.Schema({
   total: { type: Number, required: true },
   status: {
     type: String,
-    enum: ["AGUARDANDO_PAGAMENTO", "PAGO", "CANCELADO"],
+    // Status atualizados conforme sua regra de negócio
+    enum: ["AGUARDANDO_PAGAMENTO", "FALHA NO PAGAMENTO", "PAGO", "CANCELADO"],
     default: "AGUARDANDO_PAGAMENTO"
   },
   createdAt: { type: Date, default: Date.now }

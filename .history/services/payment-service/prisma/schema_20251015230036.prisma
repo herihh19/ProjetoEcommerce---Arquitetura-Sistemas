@@ -1,0 +1,20 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  orderId       String
+  orderTotal    Float
+  amountPaid    Float
+  paymentMethod String
+  // Status possíveis para um pagamento: PENDENTE, SUCESSO, FALHA
+  status        String   @default("PENDENTE") 
+  createdAt     DateTime @default(now())
+}

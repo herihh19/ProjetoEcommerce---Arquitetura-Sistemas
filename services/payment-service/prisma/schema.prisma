@@ -1,5 +1,3 @@
-// services/payment-service/prisma/schema.prisma
-
 generator client {
   provider      = "prisma-client-js"
   binaryTargets = ["native", "debian-openssl-3.0.x"]
@@ -11,22 +9,12 @@ datasource db {
 }
 
 model Payment {
-  id          Int           @id @default(autoincrement())
-  amount      Float
-  method      String
-  status      PaymentStatus @default(PENDENTE)
-  processedAt DateTime?
-
-  // --- REFERÊNCIAS SOLTAS PARA OUTROS SERVIÇOS ---
-  order_id    String // ID do pedido (vem do Order Service, que usa MongoDB, por isso String)
-  user_id     String // ID do usuário (pode ser útil ter aqui)
-
-  createdAt   DateTime      @default(now())
-}
-
-enum PaymentStatus {
-  PENDENTE
-  SUCESSO
-  FALHA
-  CANCELADO
+  id            String   @id @default(cuid())
+  orderId       String
+  orderTotal    Float
+  amountPaid    Float
+  paymentMethod String
+  // Status possíveis para um pagamento: PENDENTE, SUCESSO, FALHA
+  status        String   @default("PENDENTE") 
+  createdAt     DateTime @default(now())
 }
