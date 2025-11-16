@@ -1,0 +1,26 @@
+const express = require('express');
+const messageBroker = require('./messageBroker'); 
+const app = express();
+
+async function setupConsumer() {
+  await messageBroker.connect(); 
+
+  await messageBroker.subscribe('pagamento.processado', (data) => {
+   
+    console.log('Evento [pagamento.processado] recebido:', data); 
+    
+    const { orderId, status } = data;
+    
+    if (status === 'PAGO') {
+      console.log(`[Notificação]: Pedido ${orderId}, seu pedido foi PAGO com sucesso e será despachado em breve.`);
+    }
+    
+  });
+}
+
+
+const PORT = process.env.PORT || 3004;
+app.listen(PORT, async () => {
+  console.log(`Notification service escutando na porta ${PORT}`);
+  await setupConsumer(); 
+});

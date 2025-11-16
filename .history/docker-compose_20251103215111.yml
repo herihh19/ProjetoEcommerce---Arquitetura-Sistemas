@@ -1,0 +1,189 @@
+
+services:
+  # MESSAGE BROKER
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq/
+
+  # USERS
+  users-db:
+    image: postgres:16
+    container_name: users-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: users
+    ports:
+      - "5433:5432"
+    volumes:
+      - users-data:/var/lib/postgresql/data
+
+  users-service:
+    build: ./services/user-service
+    container_name: users-service
+    restart: always
+    depends_on:
+      - users-db
+    environment:
+      DATABASE_URL: "postgresql://${DB_USER}:${DB_PASS}@users-db:5432/users"
+    ports:
+      - "3000:3000"
+
+  # PRODUCTS
+  products-db:
+    image: postgres:16
+    container_name: products-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: products
+    ports:
+      - "5434:5432"
+    volumes:
+      - products-data:/var/lib/postgresql/data
+
+  products-service:
+    build: ./services/product-service
+    container_name: products-service
+    restart: always
+    depends_on:
+      - products-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@products-db:5432/products
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3001
+    ports:
+      - "3001:3001"
+
+  # ORDERS
+  orders-db:
+    image: mongo:6
+    container_name: orders-db
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - orders-data:/data/db
+
+  orders-service:
+    build: ./services/order-service
+    container_name: orders-service
+    restart: always
+    depends_on:
+      - orders-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: mongodb://orders-db:27017/orders
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3002
+    ports:
+      - "3002:3002"
+
+  # PAYMENTS
+  payments-db:
+    image: postgres:16
+    container_name: payments-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: payments
+    ports:
+      - "5435:5432"
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+
+  payments-service:
+    build: ./services/payment-service
+    container_name: payments-service
+    restart: always
+    depends_on:
+      - payments-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@payments-db:5432/payments
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3003
+    ports:
+      - "3003:3003"
+
+  # NOTIFICATIONS
+  notification-service:
+    build: ./services/notification-service
+    container_name: notification-service
+    restart: always
+    depends_on:
+      - rabbitmq
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3004
+    ports:
+      - "3004:3004"
+
+ influxdb:
+    image: influxdb:1.8
+    container_name: influxdb
+    restart: always
+    ports:
+      - "8086:8086"
+    environment:
+      - INFLUXDB_DB=k6
+      - INFLUXDB_HTTP_AUTH_ENABLED=false
+    volumes:
+      - influxdb_data:/var/lib/influxdb
+      - ./influxdb-init/init-influxdb.sh:/docker-entrypoint-initdb.d/init-influxdb.sh
+
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: grafana
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - influxdb
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  # === K6 ===
+  k6:
+    image: grafana/k6:latest
+    container_name: k6_runner
+    depends_on:
+      - payment-service
+      - order-service
+      - influxdb
+    volumes:
+      - ./k6-scripts:/scripts
+    entrypoint: ["k6"]
+    networks:
+      - default
+
+volumes:
+  orders_mongo_data:
+  payments_postgres_data:
+  pgadmin_data:
+ 
+
+volumes:
+  users-data:
+  products-data:
+  orders-data:
+  payments-data:
+  rabbitmq-data:
+  influxdb_data:
+  grafana_data:
