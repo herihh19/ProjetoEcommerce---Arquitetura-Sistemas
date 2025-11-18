@@ -8,7 +8,7 @@ const v1Router = express.Router();
 
 app.use(express.json());
 
-// Rota para registrar os meios de pagamento de um pedido (Requisito #6)
+//Rota para registrar os meios de pagamento de um pedido
 v1Router.post("/payments", async (req, res) => {
   try {
     const { orderId, orderTotal, amountPaid, paymentMethod } = req.body;
@@ -21,7 +21,7 @@ v1Router.post("/payments", async (req, res) => {
   }
 });
 
-// Rota para confirmar o pagamento (Requisitos #7 e #8)
+//Rota para confirmar o pagamento
 v1Router.patch("/payments/:id/process", async (req, res) => {
   try {
     const { id } = req.params;
@@ -47,11 +47,15 @@ v1Router.patch("/payments/:id/process", async (req, res) => {
 
     res.json(updatedPayment);
   } catch (error) {
-    res.status(500).json({ error: "Erro ao processar pagamento." });
-  }
+      console.error("Falha ao processar pagamento:", error); 
+      res.status(500).json({ 
+        error: "Erro ao processar pagamento.", 
+        detalhes: error.message 
+      });
+    }
 });
 
-// NOVO ENDPOINT: Rota para buscar os pagamentos de um pedido (Requisito #9)
+//Rota para buscar os pagamentos de um pedido
 v1Router.get('/payments/order/:orderId', async (req, res) => {
     try {
         const { orderId } = req.params;

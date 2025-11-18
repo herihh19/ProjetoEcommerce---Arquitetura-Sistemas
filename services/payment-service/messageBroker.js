@@ -5,7 +5,7 @@ async function connect() {
   try {
     const connection = await amqp.connect(process.env.RABBITMQ_URL);
     channel = await connection.createChannel();
-    // Garante que a "exchange" (o carteiro principal) exista
+    // Garante que a "exchange" exista
     await channel.assertExchange('order_events', 'topic', { durable: true });
     console.log('Payment-service conectado ao RabbitMQ!');
   } catch (error) {

@@ -5,7 +5,7 @@ const axios = require('axios'); // 1. Importa o axios
 
 // 2. URL interna do Docker para o users-service (porta 3006)
 // Usamos o nome do serviço 'users-service' que o Docker entende
-const USERS_SERVICE_URL = 'http://users-service:3006/v1/users';
+const USERS_SERVICE_URL = 'http://users-service:3000/v1/users';
 
 async function connect() {
   try {

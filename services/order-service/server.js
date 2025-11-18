@@ -41,6 +41,25 @@ v1Router.get('/orders/client/:clientId', async (req, res) => {
     }
 });
 
+//Rota para buscar um pedido (order) específico pelo seu ID
+v1Router.get('/orders/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        // Order.findById é o método do Mongoose para buscar pelo _id
+        const order = await Order.findById(id); 
+        
+        if (!order) {
+            return res.status(404).json({ error: 'Pedido (order) não encontrado.' });
+        }
+        
+        res.json(order); // Retorna o pedido encontrado
+    } catch (error) {
+        // Se o ID for mal formatado (ex: "1" em vez de um ID do Mongo), vai cair aqui
+        console.error('Erro ao buscar pedido por ID:', error);
+        res.status(500).json({ error: 'Erro ao buscar pedido.' });
+    }
+});
+
 app.use("/v1", v1Router);
 
 const PORT = process.env.PORT || 3002;
