@@ -1,4 +1,4 @@
-const amqp = require('amqplib');
+/*const amqp = require('amqplib');
 const Order = require('./models/Order');
 let channel;
 
@@ -55,4 +55,68 @@ async function startConsumer() {
   });
 }
 
-module.exports = { connect };
+module.exports = { connect };*/
+// services/order-service/src/messageBroker.js
+// services/order-service/src/messageBroker.js
+const { Kafka } = require('kafkajs');
+
+const kafka = new Kafka({
+  clientId: 'order-service',
+  brokers: ['kafka:9092'], // Nome do serviço no Docker
+  retry: {
+    initialRetryTime: 300,
+    retries: 10
+  }
+});
+
+const producer = kafka.producer();
+const consumer = kafka.consumer({ groupId: 'order-group' });
+
+async function publishEvent(topic, message) {
+  try {
+    await producer.send({
+      topic,
+      messages: [
+        { 
+            // Usar o ID como key garante a ordem correta na partição
+            key: message.orderId ? message.orderId.toString() : undefined,
+            value: JSON.stringify(message) 
+        }
+      ],
+    });
+    console.log(`[Kafka Producer] Enviado para '${topic}':`, message);
+  } catch (error) {
+    console.error(`[Kafka Producer] Erro ao enviar para '${topic}':`, error);
+  }
+}
+
+// A função connect agora recebe um callback 'messageHandler' para processar eventos recebidos
+async function connect(messageHandler) {
+  try {
+    await producer.connect();
+    await consumer.connect();
+
+    // Inscreve no tópico de resposta dos pagamentos
+    // Esse tópico deve ser o mesmo que o payment-service usa para enviar a confirmação
+    await consumer.subscribe({ topic: 'pagamentos_processados', fromBeginning: false });
+
+    await consumer.run({
+      eachMessage: async ({ topic, partition, message }) => {
+        const payload = JSON.parse(message.value.toString());
+        console.log(`[Kafka Consumer] Mensagem recebida de '${topic}':`, payload);
+        
+        // Chama a lógica de negócio no server.js
+        if (messageHandler) {
+            await messageHandler(payload);
+        }
+      },
+    });
+
+    console.log('Order-service conectado ao Kafka!');
+  } catch (error) {
+    console.error('Falha ao conectar no Kafka:', error);
+    setTimeout(() => connect(messageHandler), 5000);
+  }
+}
+
+module.exports = { connect, publishEvent };
