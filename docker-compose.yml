@@ -130,7 +130,7 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
       PORT: 3004
     ports:
-      - "3004:3004"
+     # - "3004:3004"
 # === INTERFACES DE ADMINISTRAÇÃO ===
   pgadmin:
     image: dpage/pgadmin4
@@ -247,7 +247,25 @@ services:
       KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
     depends_on:
       - kafka
+  # === CACHE (REDIS) - Baseado na sua imagem ===
+  redis-cache:
+    image: redis:7-alpine
+    container_name: redis_cache
+    restart: always
+    ports:
+      - "6378:6379"  # Acesso externo na porta 6378
+    volumes:
+      - redis_data:/data
 
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: redis_commander_lab
+    ports:
+      - "8082:8081"
+    environment:
+      - REDIS_HOSTS=local:redis-cache:6379
+    depends_on:
+      - redis-cache
 volumes:
   users-data:
   products-data:
@@ -258,3 +276,4 @@ volumes:
   pgadmin_data:
   influxdb_data:
   grafana_data:
+  redis_data:

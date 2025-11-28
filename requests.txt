@@ -1,94 +1,64 @@
-# ==========================================
-# ARQUIVO DE TESTES E SEEDS (REQ. G3)
-# Execute os comandos na ordem para validar o fluxo End-to-End
-# ==========================================
+#!/bin/bash
+# ==============================================================================
+# MANUAL DE EXECUÇÃO E TESTES (G2 + G3)
+# ==============================================================================
+# Instruções:
+# 1. Rode: docker compose up -d --build
+# 2. Aguarde ~1 minuto para o Kafka e Redis subirem.
+# 3. Execute os comandos abaixo em ordem (copie e cole no terminal).
+# ==============================================================================
 
-# 1. CRIAR USUÁRIO (Seed)
-# User-Service: http://localhost:3006
+# --- [ETAPA 1] SEEDS INICIAIS (Criação de Base) ---
+
+# 1. Criar Usuário (User Service)
 curl -X POST http://localhost:3006/v1/users \
   -H "Content-Type: application/json" \
-  -d '{
-    "name": "Aluno Teste",
-    "email": "aluno@poa.br"
-  }'
+  -d '{"name": "Professor Avaliador", "email": "prof@teste.com"}'
 
-# (Anote o ID gerado, assumiremos que é o primeiro: 1)
-
-# ------------------------------------------
-
-# 2. CRIAR PRODUTO (Seed)
-# Product-Service: http://localhost:3001
+# 2. Criar Produto (Product Service)
 curl -X POST http://localhost:3001/v1/products \
   -H "Content-Type: application/json" \
-  -d '{
-    "name": "Notebook Gamer",
-    "description": "i7 16GB",
-    "price": 5000.00
-  }'
+  -d '{"name": "Notebook Gamer", "description": "i7 16GB", "price": 5000.00, "stock": 10}'
 
-# (Anote o ID gerado, assumiremos que é o primeiro: 1 ou 100 dependendo do seu banco)
 
-# ------------------------------------------
+# --- [ETAPA 2] FLUXO KAFKA (End-to-End) ---
 
-# 3. CRIAR PEDIDO (Gatilho do Fluxo KAFKA)
-# Order-Service: http://localhost:3002
-# IMPORTANTE: Aqui enviamos o ID do cliente (1) e do produto (1).
-# O campo 'paymentData' é enviado aqui e repassado automaticamente para o Payment-Service via Kafka.
-
+# 3. Criar Pedido (GATILHO DO KAFKA)
+# O Order-Service salva o pedido e envia evento para o Payment-Service via Kafka.
 curl -X POST http://localhost:3002/v1/orders \
   -H "Content-Type: application/json" \
   -d '{
-    "clientId": "1", 
-    "items": [
-      { "productId": "1", "quantity": 1 }
-    ],
+    "clientId": "1",
+    "items": [{"productId": "1", "quantity": 1, "price": 5000.00}],
     "total": 5000.00,
-    "paymentData": {
-      "method": "CREDIT_CARD",
-      "details": "4111-1111-1111-1111"
-    }
+    "paymentData": { "method": "CREDIT_CARD" }
   }'
 
-# RESPOSTA ESPERADA: Status 201.
-# O Order-Service vai responder: "Pedido criado e enviado para processamento..."
-# O ID do pedido (ex: 656...) será retornado.
+# IMPORTANTE: Copie o "_id" retornado acima (Ex: 66a8f...) para usar nos próximos passos.
 
-# ------------------------------------------
+# 4. Verificar Criação Automática do Pagamento (Prova do desacoplamento)
+# Substitua {ID_DO_PEDIDO} pelo ID copiado acima.
+# curl -X GET http://localhost:3003/v1/payments/order/{ID_DO_PEDIDO}
 
-# 4. VERIFICAR SE O PAGAMENTO FOI CRIADO (Consumer Test)
-# Payment-Service: http://localhost:3003
-# Substitua :orderId pelo ID retornado no passo 3
-# Exemplo: curl http://localhost:3003/v1/payments/order/6564e9...
+# 5. Confirmar Pagamento (Fecha o Ciclo)
+# Pegue o "id" do PAGAMENTO retornado no passo anterior.
+# Ao rodar isso, observe os logs do Docker: O Notification-Service deve exibir a mensagem de sucesso.
+# curl -X PATCH http://localhost:3003/v1/payments/{ID_DO_PAGAMENTO}/process \
+#   -H "Content-Type: application/json" \
+#   -d '{"status": "SUCESSO", "amountPaid": 5000.00}'
 
-curl -X GET http://localhost:3003/v1/payments/order/{COLOQUE_O_ID_DO_PEDIDO_AQUI}
 
-# RESPOSTA ESPERADA: Um array JSON contendo o pagamento com status "PENDENTE".
+# --- [ETAPA 3] TESTE DE CACHE REDIS & RATE LIMIT ---
 
-# ------------------------------------------
+# 6. Teste de Cache (Rota de Tipos de Pagamento)
+# Execute duas vezes. A segunda deve ser instantânea (Tempo ~= 0.000s)
 
-# 5. CONFIRMAR PAGAMENTO (Simulação de Webhook/Processamento)
-# Payment-Service: http://localhost:3003
-# Precisamos do ID DO PAGAMENTO (obtido no passo 4)
+# Vez 1 (Vai no Código):
+curl -w "\nTempo Total: %{time_total}s\n" http://localhost:3003/v1/payments/types
 
-curl -X PATCH http://localhost:3003/v1/payments/{ID_DO_PAGAMENTO_AQUI}/process \
-  -H "Content-Type: application/json" \
-  -d '{
-    "status": "SUCESSO",
-    "amountPaid": 5000.00
-  }'
+# Vez 2 (Vem do Redis):
+curl -w "\nTempo Total: %{time_total}s\n" http://localhost:3003/v1/payments/types
 
-# O QUE ACONTECE AGORA (MÁGICA DO KAFKA):
-# 1. Payment-Service atualiza status para SUCESSO no Postgres.
-# 2. Payment-Service envia evento 'pagamentos_processados'.
-# 3. Order-Service recebe evento e atualiza pedido para 'PAGO' no Mongo.
-# 4. Order-Service envia evento 'pedido.pago'.
-# 5. Notification-Service recebe evento e imprime o LOG no terminal.
-
-# ------------------------------------------
-
-# 6. VALIDAR STATUS FINAL DO PEDIDO
-# Order-Service: http://localhost:3002
-
-curl -X GET http://localhost:3002/v1/orders/{COLOQUE_O_ID_DO_PEDIDO_AQUI}
-
-# RESPOSTA ESPERADA: JSON do pedido com "status": "PAGO".
+# 7. Teste de Rate Limit (Proteção DDoS)
+# Tente rodar este loop. Após 10 requisições, você receberá erro 429.
+# for i in {1..15}; do curl -o /dev/null -s -w "%{http_code}\n" http://localhost:3001/v1/products; done

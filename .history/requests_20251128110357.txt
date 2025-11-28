@@ -1,0 +1,64 @@
+#!/bin/bash
+# ==============================================================================
+# MANUAL DE EXECUÇÃO E TESTES (G2 + G3)
+# ==============================================================================
+# Instruções:
+# 1. Rode: docker compose up -d --build
+# 2. Aguarde ~1 minuto para o Kafka e Redis subirem.
+# 3. Execute os comandos abaixo em ordem (copie e cole no terminal).
+# ==============================================================================
+
+# --- [ETAPA 1] SEEDS INICIAIS (Criação de Base) ---
+
+# 1. Criar Usuário (User Service)
+curl -X POST http://localhost:3006/v1/users \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Professor Avaliador", "email": "prof@teste.com"}'
+
+# 2. Criar Produto (Product Service)
+curl -X POST http://localhost:3001/v1/products \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Notebook Gamer", "description": "i7 16GB", "price": 5000.00, "stock": 10}'
+
+
+# --- [ETAPA 2] FLUXO KAFKA (End-to-End) ---
+
+# 3. Criar Pedido (GATILHO DO KAFKA)
+# O Order-Service salva o pedido e envia evento para o Payment-Service via Kafka.
+curl -X POST http://localhost:3002/v1/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": "1",
+    "items": [{"productId": "1", "quantity": 1, "price": 5000.00}],
+    "total": 5000.00,
+    "paymentData": { "method": "CREDIT_CARD" }
+  }'
+
+# IMPORTANTE: Copie o "_id" retornado acima (Ex: 66a8f...) para usar nos próximos passos.
+
+# 4. Verificar Criação Automática do Pagamento (Prova do desacoplamento)
+# Substitua {ID_DO_PEDIDO} pelo ID copiado acima.
+# curl -X GET http://localhost:3003/v1/payments/order/{ID_DO_PEDIDO}
+
+# 5. Confirmar Pagamento (Fecha o Ciclo)
+# Pegue o "id" do PAGAMENTO retornado no passo anterior.
+# Ao rodar isso, observe os logs do Docker: O Notification-Service deve exibir a mensagem de sucesso.
+# curl -X PATCH http://localhost:3003/v1/payments/{ID_DO_PAGAMENTO}/process \
+#   -H "Content-Type: application/json" \
+#   -d '{"status": "SUCESSO", "amountPaid": 5000.00}'
+
+
+# --- [ETAPA 3] TESTE DE CACHE REDIS & RATE LIMIT ---
+
+# 6. Teste de Cache (Rota de Tipos de Pagamento)
+# Execute duas vezes. A segunda deve ser instantânea (Tempo ~= 0.000s)
+
+# Vez 1 (Vai no Código):
+curl -w "\nTempo Total: %{time_total}s\n" http://localhost:3003/v1/payments/types
+
+# Vez 2 (Vem do Redis):
+curl -w "\nTempo Total: %{time_total}s\n" http://localhost:3003/v1/payments/types
+
+# 7. Teste de Rate Limit (Proteção DDoS)
+# Tente rodar este loop. Após 10 requisições, você receberá erro 429.
+# for i in {1..15}; do curl -o /dev/null -s -w "%{http_code}\n" http://localhost:3001/v1/products; done

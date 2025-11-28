@@ -77,37 +77,32 @@ app.listen(PORT, async () => {
 
 const express = require("express");
 const { PrismaClient } = require("@prisma/client");
-const rateLimit = require('express-rate-limit'); // <--- 1. ADICIONADO AQUI
+const rateLimit = require('express-rate-limit');
 const messageBroker = require('./messageBroker');
+// 1. IMPORTANTE: Importar o cliente Redis que criamos
+const { connect, cache } = require('./redisClient'); 
 
 const app = express();
 const prisma = new PrismaClient();
-
-// --- CONFIGURAÇÃO DE SEGURANÇA (REQ. ETAPA 3) ---
-
-// 2. Limite de tamanho do JSON (200kb)
-app.use(express.json({ limit: '200kb' })); 
-
-// 3. Rate Limiting (10 req/min)
-const limiter = rateLimit({
-  windowMs: 1 * 60 * 1000, // 1 minuto
-  max: 10, // Max 10 requisições
-  message: { error: 'Muitas requisições. Acalme-se aí, hacker!' }
-});
-app.use(limiter);
-
 const v1Router = express.Router();
 
-// app.use(express.json()); <--- REMOVIDO (Já configuramos na linha 12 com o limite)
+// --- SEGURANÇA ---
+app.use(express.json({ limit: '200kb' })); 
+
+const limiter = rateLimit({
+  windowMs: 1 * 60 * 1000, 
+  max: 10, 
+  message: { error: 'Muitas requisições.' }
+});
+app.use(limiter);
 
 // --- LÓGICA DO CONSUMER KAFKA ---
 async function processNewOrder(orderData) {
   try {
-    console.log("Processando novo pedido recebido via Kafka:", orderData);
-    
+    console.log("Processando novo pedido via Kafka:", orderData);
     const { orderId, value, paymentDetails } = orderData; 
 
-    const payment = await prisma.payment.create({
+    await prisma.payment.create({
       data: { 
         orderId: String(orderId),
         orderTotal: parseFloat(value),
@@ -116,63 +111,60 @@ async function processNewOrder(orderData) {
         status: "PENDENTE" 
       },
     });
-    
-    console.log(`[DB] Pagamento criado para o Pedido ${orderId} com status PENDENTE.`);
+    console.log(`[DB] Pagamento criado para Pedido ${orderId}`);
   } catch (error) {
-    console.error("Erro ao salvar pagamento do Kafka:", error);
+    console.error("Erro ao salvar pagamento:", error);
   }
 }
 
 // --- ROTAS REST ---
 
-// Rota para confirmar o pagamento
+// 2. NOVA ROTA (REQUISITO G3): Tipos de Pagamento com Cache Infinito (-1)
+// Essa rota vai retornar instantaneamente na segunda chamada
+v1Router.get('/payments/types', cache(-1), (req, res) => {
+    const types = [
+        { id: 1, name: "CREDIT_CARD", description: "Cartão de Crédito" },
+        { id: 2, name: "DEBIT_CARD", description: "Cartão de Débito" },
+        { id: 3, name: "PIX", description: "Pagamento Instantâneo" },
+        { id: 4, name: "BOLETO", description: "Boleto Bancário" }
+    ];
+    res.json(types);
+});
+
 v1Router.patch("/payments/:id/process", async (req, res) => {
   try {
     const { id } = req.params;
     const { status, amountPaid } = req.body; 
 
-    if (status !== 'SUCESSO' && status !== 'FALHA') {
-      return res.status(400).json({ error: "Status inválido. Use 'SUCESSO' ou 'FALHA'." });
+    if (!['SUCESSO', 'FALHA'].includes(status)) {
+      return res.status(400).json({ error: "Status inválido." });
     }
 
     const updatedPayment = await prisma.payment.update({ 
         where: { id: id }, 
-        data: { 
-            status,
-            amountPaid: status === 'SUCESSO' ? amountPaid : 0 
-        } 
+        data: { status, amountPaid: status === 'SUCESSO' ? amountPaid : 0 } 
     });
 
-    if (status === 'SUCESSO') {
-      if (updatedPayment.amountPaid >= updatedPayment.orderTotal) {
+    if (status === 'SUCESSO' && updatedPayment.amountPaid >= updatedPayment.orderTotal) {
         await messageBroker.publishEvent('pagamentos_processados', { 
-            orderId: updatedPayment.orderId, 
-            status: 'PAGO' 
+            orderId: updatedPayment.orderId, status: 'PAGO' 
         });
-      }
-    } else {
-      await messageBroker.publishEvent('pagamentos_processados', { 
-          orderId: updatedPayment.orderId, 
-          status: 'CANCELADO' 
-      });
+    } else if (status === 'FALHA') {
+        await messageBroker.publishEvent('pagamentos_processados', { 
+            orderId: updatedPayment.orderId, status: 'CANCELADO' 
+        });
     }
 
     res.json(updatedPayment);
   } catch (error) {
-      console.error("Falha ao processar pagamento:", error); 
-      res.status(500).json({ 
-        error: "Erro ao processar pagamento.", 
-        detalhes: error.message 
-      });
-    }
+      res.status(500).json({ error: "Erro ao processar pagamento." });
+  }
 });
 
-// Rota para buscar os pagamentos de um pedido
 v1Router.get('/payments/order/:orderId', async (req, res) => {
     try {
-        const { orderId } = req.params;
         const payments = await prisma.payment.findMany({
-            where: { orderId: orderId }
+            where: { orderId: req.params.orderId }
         });
         res.json(payments);
     } catch (error) {
@@ -185,6 +177,8 @@ app.use("/v1", v1Router);
 const PORT = process.env.PORT || 3003;
 
 app.listen(PORT, async () => {
+  // 3. Conectar ao Redis e ao Kafka na inicialização
+  await connect(); 
   await messageBroker.connect(processNewOrder);
   console.log(`Payment service rodando na porta ${PORT}`);
 });

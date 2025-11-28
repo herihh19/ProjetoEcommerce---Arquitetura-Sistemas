@@ -1,0 +1,279 @@
+
+services:
+  # MESSAGE BROKERA
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    container_name: rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq/
+
+  # USERS
+  users-db:
+    image: postgres:16
+    container_name: users-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: users
+    ports:
+      - "5433:5432"
+    volumes:
+      - users-data:/var/lib/postgresql/data
+
+  users-service:
+    build: ./services/user-service
+    container_name: users-service
+    restart: always
+    depends_on:
+      - users-db
+    environment:
+      DATABASE_URL: "postgresql://${DB_USER}:${DB_PASS}@users-db:5432/users"
+    ports:
+      - "3006:3000"
+
+  # PRODUCTS
+  products-db:
+    image: postgres:16
+    container_name: products-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: products
+    ports:
+      - "5434:5432"
+    volumes:
+      - products-data:/var/lib/postgresql/data
+
+  products-service:
+    build: ./services/product-service
+    container_name: products-service
+    restart: always
+    depends_on:
+      - products-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@products-db:5432/products
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3001
+    ports:
+      - "3001:3001"
+
+  # ORDERS
+  orders-db:
+    image: mongo:6
+    container_name: orders-db
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - orders-data:/data/db
+
+  orders-service:
+    build: ./services/order-service
+    container_name: orders-service
+    restart: always
+    depends_on:
+      - orders-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: mongodb://orders-db:27017/orders
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3002
+    ports:
+      - "3002:3002"
+
+  # PAYMENTS
+  payments-db:
+    image: postgres:16
+    container_name: payments-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: payments
+    ports:
+      - "5435:5432"
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+
+  payments-service:
+    build: ./services/payment-service
+    container_name: payments-service
+    restart: always
+    depends_on:
+      - payments-db
+      - rabbitmq
+    environment:
+      DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@payments-db:5432/payments
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3003
+    ports:
+      - "3003:3003"
+
+  # NOTIFICATIONS
+  notification-service:
+    build: ./services/notification-service
+    container_name: notification-service
+    restart: always
+    depends_on:
+      - rabbitmq
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      PORT: 3004
+    ports:
+     / - "3004:3004"
+# === INTERFACES DE ADMINISTRAÇÃO ===
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin_ui
+    restart: always
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - users-db      # Depende dos seus bancos postgres
+      - products-db
+      - payments-db
+
+  mongo-express:
+    image: mongo-express
+    container_name: mongo_express_ui
+    restart: always
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: admin
+      ME_CONFIG_MONGODB_SERVER: orders-db
+      ME_CONFIG_MONGODB_AUTH_DATABASE: admin
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: admin
+    depends_on:
+      - orders-db
+
+  # === INFRA DE MONITORAMENTO ===
+  influxdb:
+    image: influxdb:1.8
+    container_name: influxdb
+    restart: always
+    ports:
+      - "8086:8086"
+    environment:
+      - INFLUXDB_DB=k6
+      - INFLUXDB_HTTP_AUTH_ENABLED=false
+    volumes:
+      - influxdb_data:/var/lib/influxdb
+      # ATENÇÃO AQUI: Ajustei o caminho baseado na sua imagem
+      - ./services/influxdb-init/init-influxdb.sh:/docker-entrypoint-initdb.d/init-influxdb.sh
+
+  grafana:
+    image: grafana/grafana:10.2.3
+    container_name: grafana
+    restart: always
+    ports:
+      - "3005:3000" # Mudei para 3005, pois a porta 3000 já estava em uso pelo seu users-service
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - influxdb
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  # === K6 ===
+  k6:
+    image: grafana/k6:latest
+    container_name: k6_runner
+    depends_on:
+      - payments-service
+      - orders-service
+      - influxdb
+    volumes:
+      - ./k6-scripts:/scripts
+    entrypoint: ["k6"]
+    networks:
+      - default
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.0
+    container_name: zookeeper
+    restart: unless-stopped
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: kafka
+    restart: unless-stopped
+    ports:
+      - "9092:9092"
+      - "9094:9094" # Porta interna para comunicação dos serviços
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,EXTERNAL://0.0.0.0:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    depends_on:
+      - zookeeper
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local-kafka
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092 # Use o nome do serviço 'kafka'
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    depends_on:
+      - kafka
+  # === CACHE (REDIS) - Baseado na sua imagem ===
+  redis-cache:
+    image: redis:7-alpine
+    container_name: redis_cache
+    restart: always
+    ports:
+      - "6378:6379"  # Acesso externo na porta 6378
+    volumes:
+      - redis_data:/data
+
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: redis_commander_lab
+    ports:
+      - "8082:8081"
+    environment:
+      - REDIS_HOSTS=local:redis-cache:6379
+    depends_on:
+      - redis-cache
+volumes:
+  users-data:
+  products-data:
+  orders-data:
+  payments-data:
+  rabbitmq-data:
+  # Volumes adicionados
+  pgadmin_data:
+  influxdb_data:
+  grafana_data:
+  redis_data:
