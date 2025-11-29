@@ -66,21 +66,21 @@ Tente realizar mais de 10 requisições por minuto em qualquer rota. A API retor
 
 📸 Evidências de Funcionamento
 
-Abaixo estão as evidências da execução bem-sucedida do projeto, comprovando o atendimento a todos os requisitos solicitados.
-
 1. Infraestrutura e Kafka (Kafka UI)
 
 O painel do Kafka UI demonstra que os Consumer Groups (order-group, payment-group, notification-group) estão estáveis e conectados.
+<img width="1803" height="473" alt="kafka ui" src="https://github.com/user-attachments/assets/3036e780-fb67-4040-9722-2f4ecb2db2a5" />
 
 2. API Gateway (Kong Manager)
 
 Visualização do Painel do Kong demonstrando que os 4 microsserviços (user, product, order, payment) foram reconhecidos e estão ativos (Enabled).
-<img width="1803" height="473" alt="kafka ui" src="https://github.com/user-attachments/assets/70ee0aaf-4435-47b3-a245-1f4852439ab0" />
 
+<img width="1894" height="863" alt="image" src="https://github.com/user-attachments/assets/8b010c7f-7689-49ff-ab4d-ab0355af893a" />
 
 3. Fluxo End-to-End (Log de Notificação)
 
 O log do notification-service comprova que a mensagem percorreu todo o trajeto (Order -> Kafka -> Payment -> Kafka -> Notification) com sucesso.
+<img width="1046" height="278" alt="notificacao kafka" src="https://github.com/user-attachments/assets/6746b41d-dbff-453d-9804-7e832750276c" />
 
 4. Teste de Performance (Cache Redis)
 
@@ -92,7 +92,11 @@ Comparativo de tempo de resposta na rota /payments/types.
 <img width="1048" height="280" alt="Captura de tela 2025-11-28 110609" src="https://github.com/user-attachments/assets/6433c936-01c3-4ff9-9293-b62843b9880a" />
 
 🔗 Interfaces de Gerenciamento
+
 O projeto expõe as seguintes interfaces visuais para facilitar a correção e o monitoramento:
+
 Kong Manager: http://localhost:8002
+
 Kafka UI: http://localhost:8080
+
 Redis Commander: http://localhost:8082
