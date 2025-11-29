@@ -36,9 +36,10 @@ services:
       - users-db
     environment:
       DATABASE_URL: "postgresql://${DB_USER}:${DB_PASS}@users-db:5432/users"
-    ports:
-      - "3006:3000"
-
+    #ports:
+     # - "3006:3000"
+    expose:
+      - "3000"
   # PRODUCTS
   products-db:
     image: postgres:16
@@ -64,9 +65,10 @@ services:
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@products-db:5432/products
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
       PORT: 3001
-    ports:
-      - "3001:3001"
-
+    #ports:
+     # - "3001:3001"
+    expose:
+      - "3001"
   # ORDERS
   orders-db:
     image: mongo:6
@@ -88,9 +90,10 @@ services:
       DATABASE_URL: mongodb://orders-db:27017/orders
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
       PORT: 3002
-    ports:
-      - "3002:3002"
-
+    #ports:
+     # - "3002:3002"
+    expose:
+      - "3002"
   # PAYMENTS
   payments-db:
     image: postgres:16
@@ -116,8 +119,10 @@ services:
       DATABASE_URL: postgresql://${DB_USER}:${DB_PASS}@payments-db:5432/payments
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
       PORT: 3003
-    ports:
-      - "3003:3003"
+    #ports:
+     # - "3003:3003"
+    expose:  
+      - "3003" 
 
   # NOTIFICATIONS
   notification-service:
@@ -129,7 +134,7 @@ services:
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
       PORT: 3004
-    ports:
+    #ports:
      # - "3004:3004"
 # === INTERFACES DE ADMINISTRAÇÃO ===
   pgadmin:
@@ -266,6 +271,35 @@ services:
       - REDIS_HOSTS=local:redis-cache:6379
     depends_on:
       - redis-cache
+  # === API GATEWAY (KONG) ===
+  kong:
+    image: kong:3.4
+    container_name: kong
+    restart: always
+    volumes:
+      - ./kong.yml:/usr/local/kong/declarative/kong.yml
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /usr/local/kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      # --- GUI CONFIG ---
+      KONG_ADMIN_GUI_URL: http://localhost:8002
+      KONG_ADMIN_GUI_LISTEN: 0.0.0.0:8002
+    ports:
+      - "8000:8000" # API Gateway (Seus serviços)
+      - "8001:8001" # Admin API
+      - "8002:8002" # Admin GUI (Painel Visual)
+    depends_on:
+      - users-service
+      - products-service
+      - orders-service
+      - payments-service
+
 volumes:
   users-data:
   products-data:

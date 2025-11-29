@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const rateLimit = require('express-rate-limit'); // <--- 1. Importação adicionada
 const Order = require('./models/Order');
 const messageBroker = require('./messageBroker');
+const { connect, cache } = require('./redisClient');
 
 const app = express();
 
@@ -112,7 +113,7 @@ v1Router.get('/orders/client/:clientId', async (req, res) => {
 });
 
 // Rota para buscar um pedido específico
-v1Router.get('/orders/:id', async (req, res) => {
+v1Router.get('/orders/:id', cache(2592000), async (req, res) => {
     try {
         const { id } = req.params;
         const order = await Order.findById(id); 
@@ -128,12 +129,23 @@ v1Router.get('/orders/:id', async (req, res) => {
     }
 });
 
+//Listar todos os pedidos
+v1Router.get('/orders', async (req, res) => {
+    try {
+        const orders = await Order.find({}); // Busca todos os documentos
+        res.json(orders);
+    } catch (error) {
+        console.error('Erro ao listar todos os pedidos:', error);
+        res.status(500).json({ error: 'Erro ao listar todos os pedidos.' });
+    }
+});
 app.use("/v1", v1Router);
 
 const PORT = process.env.PORT || 3002;
 
 // Inicialização
 app.listen(PORT, async () => {
+    await connect();
     console.log(`Order service rodando na porta ${PORT}`);
     // Conecta ao Kafka passando a função que sabe atualizar o banco
     await messageBroker.connect(handlePaymentUpdate);

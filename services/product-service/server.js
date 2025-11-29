@@ -2,6 +2,7 @@ const express = require("express");
 const { PrismaClient } = require("@prisma/client");
 const rateLimit = require('express-rate-limit'); // <--- 1. Importação adicionada
 const messageBroker = require('./messageBroker');
+const { connect, cache } = require('./redisClient');
 
 const app = express();
 const prisma = new PrismaClient();
@@ -46,6 +47,15 @@ v1Router.post("/products", async (req, res) => {
   }
 });
 
+// ROTA COM CACHE DE 4 HORAS (14400 segundos)
+v1Router.get("/products", cache(14400), async (req, res) => {
+  try {
+    const products = await prisma.product.findMany();
+    res.json(products);
+  } catch (error) {
+    res.status(500).json({ error: "Erro ao buscar produtos." });
+  }
+});
 // Rota para LISTAR todos os produtos
 v1Router.get("/products", async (req, res) => {
   try {
@@ -77,7 +87,8 @@ v1Router.get("/products/:id", async (req, res) => {
 app.use("/v1", v1Router);
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
+  await connect();
   console.log(`Product service rodando na porta ${PORT}`);
   // Se você tiver consumidor no product-service, mantenha. 
   // Caso contrário, verifique se o arquivo messageBroker exporta essa função.

@@ -82,6 +82,7 @@ const messageBroker = require('./messageBroker');
 // 1. IMPORTANTE: Importar o cliente Redis que criamos
 const { connect, cache } = require('./redisClient'); 
 
+
 const app = express();
 const prisma = new PrismaClient();
 const v1Router = express.Router();
@@ -130,6 +131,7 @@ v1Router.get('/payments/types', cache(-1), (req, res) => {
     ];
     res.json(types);
 });
+
 
 v1Router.patch("/payments/:id/process", async (req, res) => {
   try {

@@ -1,0 +1,88 @@
+#!/bin/bash
+# ==============================================================================
+# MANUAL DE EXECUÇÃO E TESTES (G2 + G3)
+# ACESSO OBRIGATÓRIO VIA KONG API GATEWAY (PORTA 8000)
+# ==============================================================================
+# Instruções:
+# 1. Rode: docker compose up -d --build
+# 2. Aguarde ~1 minuto para o Kafka e Redis subirem.
+# 3. Execute os comandos abaixo em ordem (copie e cole no terminal).
+# ==============================================================================
+
+# --- [ETAPA 1] SEEDS E CRIAÇÃO DE DADOS (POSTS) ---
+
+# 1. Criar Usuário (Seed) - VIA KONG
+curl -X POST http://localhost:8000/v1/users \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Professor Avaliador", "email": "prof@teste.com"}'
+
+# 2. Criar Produto (Seed) - VIA KONG
+curl -X POST http://localhost:8000/v1/products \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Notebook Gamer", "description": "i7 16GB", "price": 5000.00, "stock": 10}'
+
+
+# 3. Criar Pedido (GATILHO DO KAFKA) - VIA KONG
+# O Order-Service salva o pedido e envia evento para o Payment-Service.
+# O ID do pedido será retornado na resposta (Ex: 66a8f...).
+curl -X POST http://localhost:8000/v1/orders \
+  -H "Content-Type: application/json" \
+  -d '{
+    "clientId": "1",
+    "items": [{"productId": "1", "quantity": 1, "price": 5000.00}],
+    "total": 5000.00,
+    "paymentData": { "method": "CREDIT_CARD" }
+  }'
+
+# IMPORTANTE: Copie o "_id" do pedido retornado acima para usar nos próximos passos.
+
+# 4. Verificar Criação Automática do Pagamento (Prova do desacoplamento)
+# Substitua {ID_DO_PEDIDO} pelo ID copiado acima.
+# curl -X GET http://localhost:8000/v1/payments/order/{ID_DO_PEDIDO}
+
+# 5. Confirmar Pagamento (Fecha o Ciclo)
+# Pegue o "id" do PAGAMENTO retornado no passo anterior.
+# Ao rodar isso, observe os logs do Docker: O Notification-Service deve exibir a mensagem de sucesso.
+# curl -X PATCH http://localhost:8000/v1/payments/{ID_DO_PAGAMENTO}/process \
+#   -H "Content-Type: application/json" \
+#   -d '{"status": "SUCESSO", "amountPaid": 5000.00}'
+
+
+# --- [ETAPA 2] TESTE DE CACHE, SEGURANÇA E ROTAS DE BUSCA ---
+
+echo -e "\n--- TESTE DE CACHE (Redis TTL) ---"
+
+# 6. Teste de Cache (Rota de Tipos de Pagamento - TTL Infinito)
+# Execute duas vezes para comprovar a velocidade do Redis (Hit vs Miss).
+curl -w "Pagamentos (MISS): %{time_total}s\n" -o /dev/null -s http://localhost:8000/v1/payments/types
+curl -w "Pagamentos (HIT): %{time_total}s\n" -o /dev/null -s http://localhost:8000/v1/payments/types
+
+# 7. Teste de Cache (Rota de Produtos - TTL 4 Horas)
+curl -w "Produtos (MISS): %{time_total}s\n" -o /dev/null -s http://localhost:8000/v1/products
+curl -w "Produtos (HIT): %{time_total}s\n" -o /o /dev/null -s http://localhost:8000/v1/products
+
+
+# 8. Teste de Rate Limit (Proteção DDoS)
+# Tente rodar este loop. Após 10 requisições, você receberá erro 429 (Too Many Requests).
+echo "Tentando 12 requisições em 1 minuto..."
+for i in {1..12}; do curl -o /dev/null -s -w "%{http_code}\n" http://localhost:8000/v1/users/1; done
+
+
+echo -e "\n--- VALIDAÇÃO DE ROTAS (TODAS AS ROTAS GET) ---"
+# 9. Listar TODOS os usuários
+curl http://localhost:8000/v1/users
+
+# 10. Buscar Usuário por ID (Exemplo de Cache de 1 dia)
+curl http://localhost:8000/v1/users/1
+
+# 11. Listar TODOS os pedidos (Rota que estava dando erro 404 e foi corrigida)
+curl http://localhost:8000/v1/orders
+
+# 12. Buscar Pedido por ID (Rota pedida no exemplo)
+# Substitua {ID_DO_PEDIDO} pelo ID de um pedido criado.
+curl --request GET \
+  --url http://localhost:8000/v1/orders/{ID_DO_PEDIDO}
+
+# 13. Buscar Pagamentos de um Pedido (A rota exata do seu código)
+# Substitua {ID_DO_PEDIDO}
+curl http://localhost:8000/v1/payments/order/{ID_DO_PEDIDO}
