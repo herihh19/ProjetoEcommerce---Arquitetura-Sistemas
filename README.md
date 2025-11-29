@@ -75,6 +75,8 @@ O painel do Kafka UI demonstra que os Consumer Groups (order-group, payment-grou
 2. API Gateway (Kong Manager)
 
 Visualização do Painel do Kong demonstrando que os 4 microsserviços (user, product, order, payment) foram reconhecidos e estão ativos (Enabled).
+<img width="1803" height="473" alt="kafka ui" src="https://github.com/user-attachments/assets/70ee0aaf-4435-47b3-a245-1f4852439ab0" />
+
 
 3. Fluxo End-to-End (Log de Notificação)
 
@@ -85,16 +87,12 @@ O log do notification-service comprova que a mensagem percorreu todo o trajeto (
 Comparativo de tempo de resposta na rota /payments/types.
 
 1.ª Requisição: Tempo maior (Processamento no Backend e Banco).
-
 2.ª Requisição: Tempo extremamente baixo (Hit no Cache Redis).
 
-(Insira aqui o print do seu terminal com os tempos do curl)
+<img width="1048" height="280" alt="Captura de tela 2025-11-28 110609" src="https://github.com/user-attachments/assets/6433c936-01c3-4ff9-9293-b62843b9880a" />
 
 🔗 Interfaces de Gerenciamento
-
 O projeto expõe as seguintes interfaces visuais para facilitar a correção e o monitoramento:
-
-Kong: http://localhost:8000
 Kong Manager: http://localhost:8002
 Kafka UI: http://localhost:8080
 Redis Commander: http://localhost:8082
